@@ -8,7 +8,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: '17'}
       - uses: subosito/flutter-action@v2
-        with: {channel: stable}
+        with: {channel: stable, flutter-version: '3.38.x'}
       - run: flutter pub get
       - run: set -o pipefail; flutter build apk --release --split-per-abi --target-platform android-arm 2>&1 | tee build.log
         shell: bash
