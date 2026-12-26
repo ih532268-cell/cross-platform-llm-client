@@ -848,6 +848,10 @@ Java_com_write4me_llama_1flutter_1android_LlamaFlutterAndroidPlugin_nativeLoadMo
     
     // Memory optimization: reduce memory usage by limiting batch processing
     ctx_params.n_batch = 512;  // Process smaller batches to reduce memory spikes
+    // The compute buffer grows with n_ubatch * vocab size (262k for Gemma 3:
+    // ~512 MB at 512), which a 32-bit phone can't allocate. llama.cpp splits
+    // each batch into ubatches of this size, so callers are unaffected.
+    if (sizeof(void*) == 4) ctx_params.n_ubatch = 64;
     // Don't push CPU-resident tensor ops to the GPU in CPU-only mode, nor
     // over Wi-Fi to a worker in cluster mode.
     ctx_params.op_offload = n_gpu_layers != 0 && !has_cluster;
@@ -862,6 +866,7 @@ Java_com_write4me_llama_1flutter_1android_LlamaFlutterAndroidPlugin_nativeLoadMo
         report += "abi_bits=" + std::to_string(sizeof(void*) * 8)
             + " n_ctx=" + std::to_string(ctx_params.n_ctx)
             + " n_batch=" + std::to_string(ctx_params.n_batch)
+            + " n_ubatch=" + std::to_string(ctx_params.n_ubatch)
             + " n_threads=" + std::to_string(n_threads)
             + " gpu_layers=" + std::to_string(n_gpu_layers) + "\n";
         std::ifstream meminfo("/proc/meminfo");
