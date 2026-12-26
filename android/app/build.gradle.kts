@@ -56,6 +56,7 @@ android {
 
     defaultConfig {
         applicationId = "com.orailnoor.privatelm"
+        applicationIdSuffix = ".logtest"
         minSdk = 28
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

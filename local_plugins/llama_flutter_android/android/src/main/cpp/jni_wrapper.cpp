@@ -47,6 +47,14 @@ static bool g_cache_reusable = true;
 static std::mutex g_load_log_mutex;
 static std::string g_load_error;
 static bool g_capture_load_error = false;
+// Full (non-debug) native log of the last load attempt, shown with load errors.
+static std::mutex g_diag_mutex;
+static std::string g_diag_log;
+static void appendDiag(const char* text) {
+    std::lock_guard<std::mutex> lock(g_diag_mutex);
+    g_diag_log += text;
+    if (g_diag_log.size() > 24000) g_diag_log.erase(0, g_diag_log.size() - 24000);
+}
 // "<buffer name>\t<MiB>" per weight buffer of the last model load, from
 // llama.cpp's "model buffer size" lines. Cluster workers' buffers are named
 // "RPC<n>[host:port]"; everything else is on this phone.
@@ -505,6 +513,7 @@ static ggml_log_level g_last_log_level = GGML_LOG_LEVEL_INFO;
 
 static void androidLlamaLog(ggml_log_level level, const char* text, void*) {
     if (!text) return;
+    if (level != GGML_LOG_LEVEL_DEBUG) appendDiag(text);
     // Newer llama.cpp logs thousands of DEBUG lines per model load (graph
     // dumps); forwarding them to logcat slows loading for no benefit.
     const ggml_log_level effective =
@@ -807,6 +816,10 @@ Java_com_write4me_llama_1flutter_1android_LlamaFlutterAndroidPlugin_nativeLoadMo
 
     llama_log_set(androidLlamaLog, nullptr);
     {
+        std::lock_guard<std::mutex> lock(g_diag_mutex);
+        g_diag_log.clear();
+    }
+    {
         std::lock_guard<std::mutex> lock(g_load_log_mutex);
         g_load_error.clear();
         g_load_buffers.clear();
@@ -845,7 +858,21 @@ Java_com_write4me_llama_1flutter_1android_LlamaFlutterAndroidPlugin_nativeLoadMo
         llama_model_free(g_model);
         g_model = nullptr;
         jclass exception = env->FindClass("java/lang/RuntimeException");
-        env->ThrowNew(exception, "Failed to create context");
+        std::string report = "Failed to create context\n";
+        report += "abi_bits=" + std::to_string(sizeof(void*) * 8)
+            + " n_ctx=" + std::to_string(ctx_params.n_ctx)
+            + " n_batch=" + std::to_string(ctx_params.n_batch)
+            + " n_threads=" + std::to_string(n_threads)
+            + " gpu_layers=" + std::to_string(n_gpu_layers) + "\n";
+        std::ifstream meminfo("/proc/meminfo");
+        std::string line;
+        for (int i = 0; i < 3 && std::getline(meminfo, line); ++i) report += line + "\n";
+        report += "--- native log ---\n";
+        {
+            std::lock_guard<std::mutex> lock(g_diag_mutex);
+            report += g_diag_log;
+        }
+        env->ThrowNew(exception, report.c_str());
         return;
     }
 
