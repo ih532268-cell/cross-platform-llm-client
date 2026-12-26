@@ -58,7 +58,7 @@ android {
         ndk {
             // arm64: full build (CPU variants + Vulkan). armeabi-v7a: plain CPU
             // build for phones running 32-bit Android (e.g. Android Go).
-            abiFilters.addAll(listOf("arm64-v8a", "armeabi-v7a"))
+            abiFilters.addAll(listOf("armeabi-v7a"))
         }
         
         externalNativeBuild {
